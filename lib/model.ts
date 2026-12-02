@@ -184,6 +184,9 @@ function ageYears(listedAt: string | null, asOf: string): number | null {
   return (end - start) / 86400000 / 365.25;
 }
 
+/** The gate refuses any implied value above $100,000,000,000,000. */
+const GATE_MAX_VALUE_USD = 100_000_000_000_000;
+
 /** The implied launch value of one pre-token protocol, and its four factors. */
 export function impliedValue(
   p: SnapshotProtocol,
@@ -195,7 +198,8 @@ export function impliedValue(
   const years = ageYears(p.listed_at, asOf);
   const age = 1 + 0.15 * Math.min(years ?? 0, 4);
   const breadth = 1 + 0.02 * Math.min(p.chains.length, 10);
-  const value = Math.max(1, Math.round(p.tvl_usd * multiple * growth * age * breadth));
+  // Clamped to the gate's cap: the model must never write a board the gate refuses.
+  const value = Math.min(GATE_MAX_VALUE_USD, Math.max(1, Math.round(p.tvl_usd * multiple * growth * age * breadth)));
   return { value, multiple: round3(multiple), growth: round3(growth), age: round3(age), breadth: round3(breadth), years };
 }
 
@@ -396,7 +400,7 @@ export function boardIssue(board: BoardRow[], snapshot: Snapshot): string | null
     if (seen.has(r.slug)) return `slug ${r.slug} appears twice`;
     seen.add(r.slug);
     if (r.rank !== i + 1) return `row ${i + 1} has rank ${r.rank}, not ${i + 1}`;
-    if (!Number.isInteger(r.implied_value_usd) || r.implied_value_usd < 1) return `row ${r.slug} has a bad implied value`;
+    if (!Number.isInteger(r.implied_value_usd) || r.implied_value_usd < 1 || r.implied_value_usd > GATE_MAX_VALUE_USD) return `row ${r.slug} has a bad implied value`;
     if (i > 0 && r.implied_value_usd > board[i - 1]!.implied_value_usd) return `implied value rises at rank ${r.rank}`;
     values.add(r.implied_value_usd);
     if (!Array.isArray(r.farm_steps) || r.farm_steps.length < 3 || r.farm_steps.length > 12) {
